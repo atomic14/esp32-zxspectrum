@@ -30,6 +30,30 @@ private:
 
   void updateDisplay()
   {
+    uint64_t flashTotal = 0, flashUsed = 0;
+    std::string flashInfo = "Flash: ";
+    if (m_files->getSpace(flashTotal, flashUsed, StorageType::FLASH)) {
+      flashInfo += formatStorage(flashUsed) + " used / " + formatStorage(flashTotal);
+    } else {
+      flashInfo += "Not available";
+    }
+
+    uint64_t sdTotal = 0, sdUsed = 0;
+    std::string sdInfo = "SD Card: ";
+    if (m_files->isAvailable(StorageType::SD)) {
+      if (m_files->getSpace(sdTotal, sdUsed, StorageType::SD)) {
+        if (sdUsed == 0) {
+          sdInfo += formatStorage(sdTotal) + " total";
+        } else {
+          sdInfo += formatStorage(sdUsed) + " used / " + formatStorage(sdTotal);
+        }
+      } else {
+        sdInfo += "Mounted (space unavailable)";
+      }
+    } else {
+      sdInfo += "Not mounted";
+    }
+
     m_tft.loadFont(GillSans_25_vlw);
     m_tft.startWrite();
     m_tft.fillScreen(TFT_BLACK);
@@ -62,35 +86,12 @@ private:
     
     // Flash storage info
     textY += 25;
-    uint64_t flashTotal = 0, flashUsed = 0;
-    std::string flashInfo = "Flash: ";
-    
-    if (m_files->getSpace(flashTotal, flashUsed, StorageType::FLASH)) {
-      flashInfo += formatStorage(flashUsed) + " used / " + formatStorage(flashTotal);
-    } else {
-      flashInfo += "Not available";
-    }
-    
     textWidth = m_tft.measureString(flashInfo.c_str()).x;
     textX = (m_tft.width() - textWidth) / 2;
     m_tft.drawString(flashInfo.c_str(), textX, textY);
     
     // SD Card info
     textY += 25;
-    uint64_t sdTotal = 0, sdUsed = 0;
-    std::string sdInfo = "SD Card: ";
-    
-    if (m_files->getSpace(sdTotal, sdUsed, StorageType::SD)) {
-      if (sdUsed == 0) {
-        // For SD cards, we might not have used space information
-        sdInfo += formatStorage(sdTotal) + " total";
-      } else {
-        sdInfo += formatStorage(sdUsed) + " used / " + formatStorage(sdTotal);
-      }
-    } else {
-      sdInfo += "Not mounted";
-    }
-    
     textWidth = m_tft.measureString(sdInfo.c_str()).x;
     textX = (m_tft.width() - textWidth) / 2;
     m_tft.drawString(sdInfo.c_str(), textX, textY);

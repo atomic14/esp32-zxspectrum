@@ -14,6 +14,7 @@
 #include "EmulatorScreen/Renderer.h"
 #include "EmulatorScreen/Machine.h"
 #include "EmulatorScreen/GameLoader.h"
+#include "EmulatorScreen/VirtualKeyboard.h"
 
 const std::vector<std::string> tap_extensions = {".tap", ".tzx"};
 const std::vector<std::string> no_sd_card_error = {"No SD Card", "Insert an SD Card", "to load games"};
@@ -50,7 +51,7 @@ void EmulatorScreen::triggerLoadTape()
     m_navigationStack->push(errorScreen);
     return;
   }
-  AlphabetPicker<GameFilePickerScreen> *alphabetPicker = new AlphabetPicker<GameFilePickerScreen>("Select Tape File", m_files, m_tft, m_hdmiDisplay, m_audioOutput, "/", tap_extensions);
+  AlphabetPicker<GameFilePickerScreen> *alphabetPicker = new AlphabetPicker<GameFilePickerScreen>("Select Tape File", m_files, m_tft, m_hdmiDisplay, m_audioOutput, "/", tap_extensions, true);
   alphabetPicker->setItems(fileLetterCounts);
   m_navigationStack->push(alphabetPicker);
 }
@@ -68,7 +69,9 @@ EmulatorScreen::EmulatorScreen(Display &tft, HDMIDisplay *hdmiDisplay, AudioOutp
 
 void EmulatorScreen::run(std::string filename, models_enum model)
 {
+  m_tft.startWrite();
   m_tft.fillScreen(TFT_BLACK);
+  m_tft.endWrite();
   renderer->start();
   auto bl = BusyLight();
   machine->setup(model);
@@ -120,7 +123,7 @@ void EmulatorScreen::updateKey(SpecKeys key, uint8_t state)
   //     Serial.printf("Audio file closed\n");
   //   }
   // }
-  if (!renderer->isShowingTimeTravel)
+  if (!renderer->isShowingTimeTravel && !renderer->isShowingKeyboard)
   {
     machine->updateKey(key, state);
   }
@@ -128,6 +131,88 @@ void EmulatorScreen::updateKey(SpecKeys key, uint8_t state)
 
 void EmulatorScreen::pressKey(SpecKeys key)
 {
+  if (key == SPECKEY_VIRTUAL_KEYBOARD)
+  {
+    if (renderer->isShowingMenu || renderer->isShowingTimeTravel)
+    {
+      if (m_audioOutput)
+      {
+        m_audioOutput->volumeUp();
+      }
+    }
+    else
+    {
+      renderer->isShowingKeyboard = !renderer->isShowingKeyboard;
+      if (renderer->isShowingKeyboard)
+      {
+        machine->pause();
+      }
+      else
+      {
+        machine->resume();
+      }
+    }
+    renderer->forceRedraw(machine->getMachine()->mem.currentScreen->data, machine->getMachine()->borderColors);
+    return;
+  }
+
+  if (key == SPECKEY_VOLUME_DOWN || key == SPECKEY_VOLUME_UP)
+  {
+    if (m_audioOutput)
+    {
+      if (key == SPECKEY_VOLUME_DOWN)
+      {
+        m_audioOutput->volumeDown();
+      }
+      else
+      {
+        m_audioOutput->volumeUp();
+      }
+      renderer->forceRedraw();
+    }
+    return;
+  }
+
+  if (renderer->isShowingKeyboard)
+  {
+    if (key == SPECKEY_MENU)
+    {
+      renderer->isShowingKeyboard = false;
+      renderer->isShowingMenu = true;
+      renderer->forceRedraw(machine->getMachine()->mem.currentScreen->data, machine->getMachine()->borderColors);
+      return;
+    }
+
+    switch (key)
+    {
+    case JOYK_UP:
+      renderer->keyboardSelection = (renderer->keyboardSelection + 30) % VIRTUAL_KEYBOARD_KEY_COUNT;
+      break;
+    case JOYK_DOWN:
+      renderer->keyboardSelection = (renderer->keyboardSelection + 10) % VIRTUAL_KEYBOARD_KEY_COUNT;
+      break;
+    case JOYK_LEFT:
+      renderer->keyboardSelection =
+          (renderer->keyboardSelection / 10) * 10 + (renderer->keyboardSelection % 10 + 9) % 10;
+      break;
+    case JOYK_RIGHT:
+      renderer->keyboardSelection =
+          (renderer->keyboardSelection / 10) * 10 + (renderer->keyboardSelection % 10 + 1) % 10;
+      break;
+    case JOYK_FIRE:
+      machine->tapKey(virtualKeyboardKeys[renderer->keyboardSelection].key);
+      break;
+    case SPECKEY_ENTER:
+      machine->tapKey(SPECKEY_ENTER);
+      break;
+    default:
+      return;
+    }
+
+    renderer->forceRedraw(machine->getMachine()->mem.currentScreen->data, machine->getMachine()->borderColors);
+    return;
+  }
+
   if (key == SPECKEY_MENU)
   {
     if (renderer->isShowingMenu) {
@@ -137,6 +222,7 @@ void EmulatorScreen::pressKey(SpecKeys key)
     } else {
       machine->pause();
       renderer->isShowingMenu = true;
+      renderer->forceRedraw(machine->getMachine()->mem.currentScreen->data, machine->getMachine()->borderColors);
     }
   }
   if (renderer->isShowingTimeTravel)

@@ -59,6 +59,9 @@ enum SpecKeys
   SPECKEY_BREAK,
   // special keys for the emulator
   SPECKEY_MENU,
+  SPECKEY_VOLUME_DOWN,
+  SPECKEY_VOLUME_UP,
+  SPECKEY_VIRTUAL_KEYBOARD,
 };
 
 const std::unordered_map<SpecKeys, char> specKeyToLetter = {

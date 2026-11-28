@@ -92,6 +92,17 @@ jobs:
           }
           EOF
 
+      - name: Create version JSON file for Lilka
+        run: |
+          cat <<EOF > firmware/.pio/build/lilka/version.json
+          {
+            "version": "$VERSION",
+            "commit_hash": "$COMMIT_HASH",
+            "build_number": "$BUILD_NUMBER",
+            "full_version": "$FULL_VERSION"
+          }
+          EOF
+
       - name: Rename esp32 rainbow firmware files with version
         run: |
           mv firmware/.pio/build/atomic14-esp32-rainbow-01/bootloader.bin firmware/.pio/build/atomic14-esp32-rainbow-01/esp32-rainbow-bootloader-${FULL_VERSION}.bin
@@ -105,6 +116,13 @@ jobs:
           mv firmware/.pio/build/cheap-yellow-display/firmware.bin firmware/.pio/build/cheap-yellow-display/cheap-yellow-display-firmware-${FULL_VERSION}.bin
           mv firmware/.pio/build/cheap-yellow-display/partitions.bin firmware/.pio/build/cheap-yellow-display/cheap-yellow-display-partitions-${FULL_VERSION}.bin
           mv firmware/.pio/build/cheap-yellow-display/version.json firmware/.pio/build/cheap-yellow-display/cheap-yellow-display-version-${FULL_VERSION}.json
+
+      - name: Rename Lilka firmware files with version
+        run: |
+          mv firmware/.pio/build/lilka/bootloader.bin firmware/.pio/build/lilka/lilka-bootloader-${FULL_VERSION}.bin
+          mv firmware/.pio/build/lilka/firmware.bin firmware/.pio/build/lilka/lilka-zxspectrum-firmware-${FULL_VERSION}.bin
+          mv firmware/.pio/build/lilka/partitions.bin firmware/.pio/build/lilka/lilka-partitions-${FULL_VERSION}.bin
+          mv firmware/.pio/build/lilka/version.json firmware/.pio/build/lilka/lilka-version-${FULL_VERSION}.json
 
       - name: Upload esp32 rainbow Firmware Artifacts
         uses: actions/upload-artifact@v4
@@ -130,6 +148,18 @@ jobs:
           overwrite: true
           if-no-files-found: error
 
+      - name: Upload Lilka Firmware Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lilka-firmware
+          path: |
+            firmware/.pio/build/lilka/lilka-bootloader-*.bin
+            firmware/.pio/build/lilka/lilka-zxspectrum-firmware-*.bin
+            firmware/.pio/build/lilka/lilka-partitions-*.bin
+            firmware/.pio/build/lilka/lilka-version-*.json
+          overwrite: true
+          if-no-files-found: error
+
   upload-to-release:
     needs: build
     if: github.event_name == 'release'
@@ -147,6 +177,12 @@ jobs:
           name: cyd-firmware
           path: cyd-firmware
 
+      - name: Download Lilka firmware artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: lilka-firmware
+          path: lilka-firmware
+
       - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v1
         with:
@@ -159,5 +195,9 @@ jobs:
             cyd-firmware/cheap-yellow-display-firmware-*.bin
             cyd-firmware/cheap-yellow-display-partitions-*.bin
             cyd-firmware/cheap-yellow-display-version-*.json
+            lilka-firmware/lilka-bootloader-*.bin
+            lilka-firmware/lilka-zxspectrum-firmware-*.bin
+            lilka-firmware/lilka-partitions-*.bin
+            lilka-firmware/lilka-version-*.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -8,6 +8,7 @@ static const char *TAG = "AUDIO";
 
 // number of frames to try and send at once (a frame is a left and right sample)
 const size_t NUM_FRAMES_TO_SEND=1024;
+static constexpr float I2S_SAMPLE_PEAK = 32767.0f;
 
 I2SBase::I2SBase(i2s_port_t i2s_port, ISettings *settings) : m_i2s_port(i2s_port), AudioOutput(settings)
 {
@@ -31,7 +32,7 @@ void I2SBase::write(const uint8_t *samples, int count)
     {
       float sample = samples[i]/255.0f;
       // scale up to 16 bits
-      sample = sample * 5000.0f;
+      sample = sample * I2S_SAMPLE_PEAK;
       // volume adjustment
       sample = sample * mVolume / 10;
       int16_t sample16 = process_sample(sample);

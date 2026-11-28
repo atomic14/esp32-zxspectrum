@@ -40,10 +40,17 @@ void GameLoader::loadTape(std::string filename)
   if (!tzx_data)
   {
     Serial.println("Error: Could not allocate memory.");
+    fclose(fp);
     return;
   }
-  fread(tzx_data, 1, file_size, fp);
+  size_t bytesRead = fread(tzx_data, 1, file_size, fp);
   fclose(fp);
+  if (bytesRead != static_cast<size_t>(file_size))
+  {
+    Serial.println("Error: Could not read tape file.");
+    free(tzx_data);
+    return;
+  }
   // load the tape
   TzxCas tzxCas;
   DummyListener *dummyListener = new DummyListener();

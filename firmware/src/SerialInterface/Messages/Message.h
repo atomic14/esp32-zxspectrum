@@ -8,8 +8,6 @@
 enum class MessageId
 {
   NullResponse = 0x00, // indicates no response is expected
-  GetVersionRequest = 0x01,
-  GetVersionResponse = 0x03,
   ListFolderRequest = 0x02,
   ListFolderResponse = 0x04,
   WriteFileStartRequest = 0x05,

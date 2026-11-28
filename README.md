@@ -23,11 +23,9 @@ Check the [`platformio.ini` file](firmware/platformio.ini) for the complete list
 
 To add a new board make a copy of an existing board section in the file and modify the pins to match your board.
 
-- ESP32 Rainbow
-- Cheap Yellow Display (CYD)
-- LilyGo T-Deck
+- Lilka
 
-Pretty much any ESP32 board should work, you just need a 320x240 TFT display and either an I2S amplifier or speaker driven with a transistor. If you don't have any sound output options, then just specify a dummy pin for the buzzer.
+Pretty much any ESP32 board should work, you just need a supported landscape TFT display (Lilka uses 280x240) and either an I2S amplifier or speaker driven with a transistor. If you don't have any sound output options, then just specify a dummy pin for the buzzer.
 
 ## Input
 
@@ -49,13 +47,11 @@ python serial_keyboard.py
 
 ## SD Card/Flash Storage
 
-The CYD and my board have an SD card slot that is independent of the SPI bus used by the TFT display. This means you can use the SD card slot to store games.
+The LilyGo T-Deck has an SD card on the same SPI bus as the TFT display. I have not managed to get both of them to work simultaneously.
 
-The LilyGo T-Deck has as SD card but it uses the same SPI bus as the TFT display. I have not managed to get both of them to work simultaneously. If someone wants to dig into this and fix it then please let me know.
+If you can't use the SD card then drop games into the `data` folder and upload the filesystem to the device.
 
-If you can't use the SD card then drop any games (z80 or tzx/tap) into the `data` folder. You will then need to use the platformio menu to upload the filesystem to the device.
-
-For anyone using an SD card, make sure it is formatted with the FAT32 filesystem and drop any games (z80 or tzx/tap) into the root of the card.
+For SD-card games, use a FAT/FAT32-formatted card and copy `.z80` snapshots into its root directory. Select **SD Card** from the firmware's main menu to browse and launch them. Load `.tap` or `.tzx` tapes from the in-game tape loader.
 
 ## Help Support Development
 

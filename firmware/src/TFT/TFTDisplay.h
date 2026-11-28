@@ -4,6 +4,10 @@
 #include "driver/gpio.h"
 #include "../Serial.h"
 
+#ifndef TFT_SPI_HOST
+#define TFT_SPI_HOST SPI2_HOST
+#endif
+
 #define SEND_CMD_DATA(cmd, data...)        \
 {                                          \
     const uint8_t c = cmd, x[] = {data};   \
@@ -91,4 +95,12 @@ protected:
   gpio_num_t bl;
   spi_device_handle_t spi;
   SemaphoreHandle_t mDisplayLock;
+#ifdef TFT_X_OFFSET
+  int32_t m_windowSourceWidth = 0;
+  int32_t m_windowSourceXOffset = 0;
+  int32_t m_windowSourceYOffset = 0;
+  int32_t m_windowVisibleWidth = 0;
+  int32_t m_windowVisibleHeight = 0;
+  bool m_windowVisible = false;
+#endif
 };

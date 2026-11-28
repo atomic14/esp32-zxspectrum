@@ -3,6 +3,7 @@
 #include "../../Emulator/spectrum.h"
 #include "../fonts/GillSans_15_vlw.h"
 #include "../../AudioOutput/AudioOutput.h"
+#include "VirtualKeyboard.h"
 
 static const int VOLUME_BAR_HEIGHT = 45;
 static const int MENU_BAR_HEIGHT = 20;
@@ -11,16 +12,20 @@ void displayTask(void *pvParameters) {
   Renderer *renderer = (Renderer *)pvParameters;
   while (1)
   {
-    if (renderer->isRunning)
+    if (xSemaphoreTake(renderer->m_displaySemaphore, portMAX_DELAY) == pdTRUE)
     {
-      if (xSemaphoreTake(renderer->m_displaySemaphore, portMAX_DELAY))
+      if (xSemaphoreTake(renderer->m_renderMutex, portMAX_DELAY) == pdTRUE)
       {
-        renderer->drawScreen();
+        if (renderer->isRunning)
+        {
+          renderer->drawScreen();
+        }
+        else
+        {
+          renderer->drawReady = true;
+        }
+        xSemaphoreGive(renderer->m_renderMutex);
       }
-    }
-    else 
-    {
-      vTaskDelay(100 / portTICK_PERIOD_MS);
     }
     // if (renderer->isRunning && digitalRead(0) == LOW)
     // {
@@ -82,6 +87,8 @@ void Renderer::drawScreen()
     drawMenu();
   } else if (isShowingTimeTravel) {
     drawTimeTravel();
+  } else if (isShowingKeyboard) {
+    drawKeyboard();
   }
   m_tft.endWrite();
 }
@@ -244,7 +251,11 @@ void Renderer::drawMenu() {
     m_tft.drawString("1-Time Travel  2-Snapshot  ENTER-Resume", centerX, 0);
 
     // Draw the volume control
+#ifdef LILKA_BUTTONS
+    const char *volumeText = "<C       Volume       D>";
+#else
     const char *volumeText = "<5       Volume       8>";
+#endif
     Point volumeSize = m_tft.measureString(volumeText);
     int volumeX = (m_tft.width() - volumeSize.x) / 2;
     int volumeY = m_tft.height() - VOLUME_BAR_HEIGHT;
@@ -260,4 +271,9 @@ void Renderer::drawMenu() {
     m_tft.fillRect(volumeRectX, volumeRectY, volumeRectWidth, volumeRectHeight, TFT_WHITE);
     int currentVolumeWidth = volumeRectWidth * m_audioOutput->getVolume() / 10;
     m_tft.fillRect(volumeRectX, volumeRectY, currentVolumeWidth, volumeRectHeight, TFT_GREEN);
+}
+
+void Renderer::drawKeyboard()
+{
+  drawVirtualKeyboard(m_tft, keyboardSelection);
 }

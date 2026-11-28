@@ -32,6 +32,7 @@
 #include "Input/Nunchuck.h"
 #include "Input/AdafruitSeeSaw.h"
 #include "Input/TDeckKeyboard.h"
+#include "Input/LilkaButtons.h"
 #include "TFT/TFTDisplay.h"
 #include "TFT/ST7789.h"
 #include "TFT/ILI9341.h"
@@ -44,13 +45,11 @@
 #endif
 #include "SerialInterface/PacketHandler.h"
 #include "SerialInterface/SerialTransport.h"
-#include "SerialInterface/Messages/GetVersion.h"
-#include "SerialInterface/Messages/ListFolder.h"
-#include "SerialInterface/Messages/WriteFile.h"
-#include "SerialInterface/Messages/ReadFile.h"
-#include "SerialInterface/Messages/DeleteFile.h"
-#include "SerialInterface/Messages/MakeDirectory.h"
-#include "SerialInterface/Messages/RenameFile.h"
+
+extern "C" bool verifyRollbackLater()
+{
+  return true;
+}
 
 void SerialInterfaceTask(void *arg) {
   PacketHandler *packetHandler = (PacketHandler *) arg;
@@ -66,6 +65,15 @@ void setup(void)
   pinMode(BOARD_POWERON, OUTPUT);
   digitalWrite(BOARD_POWERON, HIGH);
   #endif
+#if defined(TFT_CS)
+  pinMode(TFT_CS, OUTPUT);
+  digitalWrite(TFT_CS, HIGH);
+#endif
+#if defined(USE_SDCARD) && defined(SD_CARD_CS)
+  pinMode(SD_CARD_CS, OUTPUT);
+  digitalWrite(SD_CARD_CS, HIGH);
+#endif
+  delay(100);
   Serial.begin(115200);
   // for(int i = 0; i < 5; i++) {
   //   BusyLight bl;
@@ -99,10 +107,16 @@ void setup(void)
       //.isr_cpu_id = ESP_INTR_CPU_AFFINITY_1,
       .intr_flags = 0,
   };
-  ESP_ERROR_CHECK(spi_bus_initialize(SPI2_HOST, &buscfg, SPI_DMA_CH_AUTO));
+  ESP_ERROR_CHECK(spi_bus_initialize(TFT_SPI_HOST, &buscfg, SPI_DMA_CH_AUTO));
   Serial.println("SPI initialized");
   #endif
-  // Files
+  #ifdef TFT_ST7789
+  Display *tft = new ST7789(TFT_CS, TFT_DC, TFT_RST, TFT_BL, TFT_WIDTH, TFT_HEIGHT);
+  #endif
+  #ifdef TFT_ILI9341
+  Display *tft = new ILI9341(TFT_CS, TFT_DC, TFT_RST, TFT_BL, TFT_WIDTH, TFT_HEIGHT);
+  #endif
+  // Initialize the shared-bus SD card only after the display has completed startup.
   SDCard *sdFileSystem = nullptr;
   #ifdef USE_SDCARD
     #ifdef USE_SDIO
@@ -122,15 +136,7 @@ void setup(void)
   FilesImplementation<FlashLittleFS> *spiffsFiles = new FilesImplementation<FlashLittleFS>(spiffsFileSystem);
 
   IFiles *files = new UnifiedStorage(spiffsFiles, sdFiles);
-  
   ISettings *settings = new Settings(spiffsFiles);
-
-  #ifdef TFT_ST7789
-  Display *tft = new ST7789(TFT_CS, TFT_DC, TFT_RST, TFT_BL, TFT_WIDTH, TFT_HEIGHT);
-  #endif
-  #ifdef TFT_ILI9341
-  Display *tft = new ILI9341(TFT_CS, TFT_DC, TFT_RST, TFT_BL, TFT_WIDTH, TFT_HEIGHT);
-  #endif
   HDMIDisplay *hdmiDisplay = nullptr; // new HDMIDisplay(GPIO_NUM_7);
   // navigation stack
   NavigationStack *navigationStack = new NavigationStack(tft, hdmiDisplay);
@@ -190,6 +196,14 @@ void setup(void)
                                                 { navigationStack->pressKey(key); });
   tDeckKeyboard->start();
 #endif
+#ifdef LILKA_BUTTONS
+  LilkaButtons *lilkaButtons = new LilkaButtons(
+      [&](SpecKeys key, bool down)
+      { navigationStack->updateKey(key, down); },
+      [&](SpecKeys key)
+      { navigationStack->pressKey(key); });
+  lilkaButtons->start();
+#endif
   if (audioOutput) {
     audioOutput->start(15625);
   }
@@ -198,7 +212,7 @@ void setup(void)
   {
     Serial.println("Failed to create /snapshots directory");
   }
-  MainMenuScreen menuPicker(*tft, hdmiDisplay, audioOutput, files);
+  MainMenuScreen menuPicker(*tft, hdmiDisplay, audioOutput, files, sdFiles);
   navigationStack->push(&menuPicker);
   // start off the keyboard and feed keys into the active scene
   // SerialKeyboard *keyboard = new SerialKeyboard([&](SpecKeys key, bool down)
@@ -222,15 +236,6 @@ void setup(void)
 #endif
   SerialTransport *serialTransport = new SerialTransport();
   PacketHandler *packetHandler = new PacketHandler(*serialTransport);
-  packetHandler->registerMessageHandler(new GetVersionMessageReciever(spiffsFiles, sdFiles, packetHandler), MessageId::GetVersionRequest);
-  packetHandler->registerMessageHandler(new ListFolderMessageReceiver(spiffsFiles, sdFiles, packetHandler), MessageId::ListFolderRequest);
-  packetHandler->registerMessageHandler(new WriteFileStartMessageReceiver(spiffsFiles, sdFiles, packetHandler), MessageId::WriteFileStartRequest);
-  packetHandler->registerMessageHandler(new WriteFileDataMessageReceiver(spiffsFiles, sdFiles, packetHandler), MessageId::WriteFileDataRequest);
-  packetHandler->registerMessageHandler(new WriteFileEndMessageReceiver(spiffsFiles, sdFiles, packetHandler), MessageId::WriteFileEndRequest);
-  packetHandler->registerMessageHandler(new ReadFileMessageReceiver(spiffsFiles, sdFiles, packetHandler), MessageId::ReadFileRequest);
-  packetHandler->registerMessageHandler(new DeleteFileMessageReceiver(spiffsFiles, sdFiles, packetHandler), MessageId::DeleteFileRequest);
-  packetHandler->registerMessageHandler(new MakeDirectoryMessageReceiver(spiffsFiles, sdFiles, packetHandler), MessageId::MakeDirectoryRequest);
-  packetHandler->registerMessageHandler(new RenameFileMessageReceiver(spiffsFiles, sdFiles, packetHandler), MessageId::RenameFileRequest);
 
   xTaskCreatePinnedToCore(
     SerialInterfaceTask,

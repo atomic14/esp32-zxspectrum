@@ -84,7 +84,7 @@ int ZXSpectrum::runForFrame(AudioOutput *audioOutput, FILE *audioFile)
     c += 224;
     uint16_t speakerValue = runForCycles(224);
     borderColors[i] = hwopt.BorderColor & 0b00000111;
-    audioBuffer[i] = speakerValue/4;
+    audioBuffer[i] = speakerValue >= 224 ? 255 : speakerValue * 255 / 224;
   }
   interrupt();
 

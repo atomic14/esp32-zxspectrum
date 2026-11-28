@@ -133,7 +133,18 @@ public:
     }
     m_tft.loadFont(GillSans_15_vlw);
     m_tft.setTextColor(TFT_WHITE, TFT_BLACK);
-    m_tft.drawString((title + " - 5: Back, 6: Down, 7: Up, ENTER: Pick").c_str(), 0, 0);
+    std::string displayTitle = title;
+    std::string header = displayTitle + " - 5: Back, 6: Down, 7: Up, ENTER: Pick";
+    while (!displayTitle.empty() && m_tft.measureString(header.c_str()).x >= m_tft.width())
+    {
+      displayTitle.pop_back();
+      header = displayTitle + " - 5: Back, 6: Down, 7: Up, ENTER: Pick";
+    }
+    if (m_tft.measureString(header.c_str()).x >= m_tft.width())
+    {
+      header = "5:Back 6:Down 7:Up ENTER:Pick";
+    }
+    m_tft.drawString(header.c_str(), 0, 0);
     m_tft.drawFastHLine(0, 15, m_tft.width() - 1, TFT_WHITE);
     m_tft.loadFont(GillSans_25_vlw);
     for (int i = 0; i < linesPerPage; i++)

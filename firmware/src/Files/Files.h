@@ -10,6 +10,7 @@
 #include <string>
 #include <sstream>
 #include <cstring>
+#include <cerrno>
 #include <iostream>
 #include "SDCard.h"
 #include "FlashSPIFFS.h"
@@ -72,11 +73,18 @@ public:
 
   // Construct iterator for directory path with optional file prefix and extension filter
   DirectoryIterator(const std::string &path, const char *prefix, std::vector<std::string> extensions, bool includeDirectories = false)
-  : dirp(opendir(path.c_str())), 
-    prefix(prefix), 
+  : dirp(nullptr),
+    entry(nullptr),
     extensions(extensions),
+    prefix(prefix),
     includeDirectories(includeDirectories)
   {
+    dirp = opendir(path.c_str());
+    if (!dirp)
+    {
+      std::cout << "DirectoryIterator: failed to open " << path
+                << " errno=" << errno << std::endl;
+    }
     ++(*this); // Load first valid entry
   }
 
@@ -143,7 +151,10 @@ private:
 
   bool isValidEntry()
   {
-    if (!(entry->d_type == DT_REG || (includeDirectories && entry->d_type == DT_DIR)))
+    // FAT/VFS implementations may report directory entries as DT_UNKNOWN.
+    // Treat unknown entries as files unless the caller explicitly includes directories.
+    if (!(entry->d_type == DT_REG || entry->d_type == DT_UNKNOWN ||
+          (includeDirectories && entry->d_type == DT_DIR)))
     {
       return false; // Not a file or directory
     }
@@ -307,6 +318,13 @@ public:
     if (mount.length() > 1 && mount.back() == '/') {
       mount.pop_back();
     }
+    if (p == mount ||
+        (p.length() > mount.length() &&
+         p.compare(0, mount.length(), mount) == 0 &&
+         p[mount.length()] == '/'))
+    {
+      return p;
+    }
     // Remove leading slash from path
     while (!p.empty() && p.front() == '/') {
       p.erase(0, 1);
@@ -426,24 +444,41 @@ public:
     {
       return files;
     }
-    std::string full_path = getPath(folder);
-    std::cout << "Listing directory: " << full_path << " for files starting with " << prefix << std::endl;
+    std::string directory_path = getPath(folder);
+    while (directory_path.length() > 1 && directory_path.back() == '/')
+    {
+      directory_path.pop_back();
+    }
+    std::string entry_path_prefix = directory_path;
+    if (!entry_path_prefix.empty() && entry_path_prefix.back() != '/')
+    {
+      entry_path_prefix += "/";
+    }
+    std::cout << "Listing directory: " << directory_path << " for files starting with "
+              << (prefix ? prefix : "<all>") << std::endl;
     for (const std::string &extension : extensions)
     {
       std::cout << "Extension: " << extension << std::endl;
     }
 
-    for (DirectoryIterator it(full_path, prefix, extensions, includeDirectories); it != DirectoryIterator(); ++it)
+    for (DirectoryIterator it(directory_path, prefix, extensions, includeDirectories); it != DirectoryIterator(); ++it)
     {
-      if (it->d_type == DT_REG) {
-        // do we need a slash at the end of the path?
-        if (full_path[full_path.length() - 1] != '/')
+      bool isDirectory = it->d_type == DT_DIR;
+      if (includeDirectories && it->d_type == DT_UNKNOWN)
+      {
+        struct stat info;
+        std::string entryPath = entry_path_prefix + it->d_name;
+        if (::stat(entryPath.c_str(), &info) == 0)
         {
-          full_path += "/";
+          isDirectory = S_ISDIR(info.st_mode);
         }
-        std::string fullFilePath = full_path + it->d_name;
       }
-      files.push_back(FileInfoPtr(new FileInfo(StringUtils::upcase(it->d_name), it->d_name, full_path + it->d_name, it->d_type == DT_DIR)));
+      std::string title = StringUtils::upcase(it->d_name);
+      if (isDirectory)
+      {
+        title += "/";
+      }
+      files.push_back(FileInfoPtr(new FileInfo(title, it->d_name, entry_path_prefix + it->d_name, isDirectory)));
     }
     // sort the files - is this needed? Maybe they are already alphabetically sorted
     std::sort(files.begin(), files.end(), [](FileInfoPtr a, FileInfoPtr b)

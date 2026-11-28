@@ -103,51 +103,68 @@ void decompressZ80BlockV1(FILE *fp, uint32_t compressedSize, ZXSpectrum *speccy)
   uint32_t inPos = 0; // Position in the compressed data
   // start writing at the start of RAM
   uint32_t outPos = 0x4000;
-  uint32_t maxOutPos = 0xC000;
+  uint32_t maxOutPos = 0x10000;
 
   while (inPos < compressedSize && outPos < maxOutPos)
   {
-    // Read the current byte
-    uint8_t byte = fgetc(fp);
-    inPos++;
-    if (inPos < compressedSize)
+    int byte = fgetc(fp);
+    if (byte == EOF)
     {
-      uint8_t nextByte = fgetc(fp);
-      inPos++;
-      // Check if this is an RLE encoded sequence
-      if (byte == 0xED && nextByte == 0xED)
+      break;
+    }
+    inPos++;
+    if (byte == 0xED && inPos < compressedSize)
+    {
+      int nextByte = fgetc(fp);
+      if (nextByte == EOF)
       {
-        // Read the repetition count and value
-        uint8_t repeatCount = fgetc(fp);
-        inPos++;
-        uint8_t repeatValue = fgetc(fp);
-        inPos++;
-
-        // Repeat the value in the output buffer
-        for (int i = 0; i < repeatCount; i++)
+        speccy->z80_poke(outPos++, static_cast<uint8_t>(byte));
+        break;
+      }
+      inPos++;
+      if (nextByte == 0xED)
+      {
+        if (inPos >= compressedSize)
         {
-          if (outPos < maxOutPos)
-          {
-            speccy->z80_poke(outPos++, repeatValue);
-          }
+          break;
+        }
+        int repeatCount = fgetc(fp);
+        if (repeatCount == EOF)
+        {
+          break;
+        }
+        inPos++;
+        if (repeatCount == 0)
+        {
+          break;
+        }
+        if (inPos >= compressedSize)
+        {
+          break;
+        }
+        int repeatValue = fgetc(fp);
+        if (repeatValue == EOF)
+        {
+          break;
+        }
+        inPos++;
+        for (int i = 0; i < repeatCount && outPos < maxOutPos; i++)
+        {
+          speccy->z80_poke(outPos++, static_cast<uint8_t>(repeatValue));
         }
       }
       else
       {
-        // If not a compressed sequence, copy the bytes directly
-        if (outPos < maxOutPos - 1)
+        speccy->z80_poke(outPos++, static_cast<uint8_t>(byte));
+        if (outPos < maxOutPos)
         {
-          speccy->z80_poke(outPos++, byte);
-          speccy->z80_poke(outPos++, nextByte);
+          speccy->z80_poke(outPos++, static_cast<uint8_t>(nextByte));
         }
       }
     }
     else
     {
-      if (outPos < maxOutPos)
-      {
-        speccy->z80_poke(outPos++, byte);
-      }
+      speccy->z80_poke(outPos++, static_cast<uint8_t>(byte));
     }
   }
 }

@@ -3,15 +3,10 @@
 #include "PickerScreen.h"
 #include "../Files/Files.h"
 #include "ErrorScreen.h"
-#include "AlphabetPicker.h"
 #include "EmulatorScreen.h"
-#include "VideoFilePickerScreen.h"
 #include "GameFilePickerScreen.h"
 #include "AboutScreen.h"
 #include "TestScreen.h"
-
-static const std::vector<std::string> gameValidExtensions = {".z80", ".sna", ".tap", ".tzx"};
-static const std::vector<std::string> videoValidExtensions = {".avi"};
 
 class MenuItem
 {
@@ -31,9 +26,12 @@ using MenuItemVector = std::vector<MenuItemPtr>;
 
 class MainMenuScreen : public PickerScreen<MenuItemPtr>
 {
+private:
+  IFiles *m_sdFiles;
+
 public:
-  MainMenuScreen(Display &tft, HDMIDisplay *hdmiDisplay, AudioOutput *audioOutput, IFiles *files) 
-  : PickerScreen("Main Menu", tft, hdmiDisplay, audioOutput, files)
+  MainMenuScreen(Display &tft, HDMIDisplay *hdmiDisplay, AudioOutput *audioOutput, IFiles *files, IFiles *sdFiles)
+  : PickerScreen("Main Menu", tft, hdmiDisplay, audioOutput, files), m_sdFiles(sdFiles)
   {
     // Main menu
     MenuItemVector menuItems = {
@@ -41,12 +39,8 @@ public:
                                    { this->run48K(); }),
         std::make_shared<MenuItem>("128K ZX Spectrum", [&]()
                                    { this->run128K(); }),
-        std::make_shared<MenuItem>("Games", [&]()
-                                   { this->showGames(); }),
-        std::make_shared<MenuItem>("Snapshots", [&]()
-                                   { this->showSnapshots(); }),
-        std::make_shared<MenuItem>("Video Player", [&]()
-                                   { this->showVideos(); }),
+        std::make_shared<MenuItem>("SD Card", [&]()
+                                   { this->showSDCardFiles(); }),
         std::make_shared<MenuItem>("About", [&]()
                                    { this->showAbout(); }),
 #ifdef ENABLE_MSC
@@ -77,18 +71,13 @@ public:
     m_navigationStack->push(emulatorScreen);
   }
 
-  template <class FilterPickerScreen_T> void showAlphabetPicker(
-    std::string title,
-    std::vector<std::string> no_sd_card_error,
-    std::vector<std::string> no_files_error,
-    std::string path,
-    std::vector<std::string> extensions
-    )
+  void showSDCardFiles()
   {
-    if (!m_files->isAvailable())
+    bool sdAvailable = m_sdFiles && m_sdFiles->isAvailable();
+    if (!sdAvailable)
     {
       ErrorScreen *errorScreen = new ErrorScreen(
-          no_sd_card_error,
+          {"SD Card unavailable", "Check card and try again"},
           m_tft,
           m_hdmiDisplay,
           m_audioOutput,
@@ -96,55 +85,27 @@ public:
       m_navigationStack->push(errorScreen);
       return;
     }
+
     drawBusy();
-    FileLetterCountVector fileLetterCounts = m_files->getFileLetters(path.c_str(), extensions);
-    if (fileLetterCounts.size() == 0)
+    FileInfoVector entries = m_sdFiles->getFileStartingWithPrefix("/", nullptr, {}, true);
+    Serial.printf("SD browser: root entries=%u\n",
+                  static_cast<unsigned>(entries.size()));
+    if (entries.empty())
     {
       ErrorScreen *errorScreen = new ErrorScreen(
-        no_files_error,
-        m_tft,
-        m_hdmiDisplay,
-        m_audioOutput,
-        m_files);
+          {"No files found", "in SD Card root"},
+          m_tft,
+          m_hdmiDisplay,
+          m_audioOutput,
+          m_files);
       m_navigationStack->push(errorScreen);
       return;
     }
-    AlphabetPicker<FilterPickerScreen_T> *alphabetPicker = new AlphabetPicker<FilterPickerScreen_T>(title, m_files,  m_tft, m_hdmiDisplay, m_audioOutput, path, extensions);
-    alphabetPicker->setItems(fileLetterCounts);
-    m_navigationStack->push(alphabetPicker);
-  }
 
-  void showGames()
-  {
-    showAlphabetPicker<GameFilePickerScreen>(
-      "Games",
-      {"No SD Card", "Insert an SD Card", "to load games"},
-      {"No games found", "on the SD Card", "add Z80 or SNA files"},
-      "/",
-      gameValidExtensions
-    );
-  }
-
-  void showSnapshots()
-  {
-    showAlphabetPicker<GameFilePickerScreen>(
-      "Snapshots",
-      {"No SD Card", "Insert an SD Card", "to load games"},
-      {"No snapshots found", "on the SD Card", "save some snapshots", "during game play"},
-      "/snapshots",
-      gameValidExtensions
-    );
-  }
-
-  void showVideos()
-  {
-    showAlphabetPicker<VideoFilePickerScreen>(
-      "Videos",
-      {"No SD Card", "Insert an SD Card", "to load games"},
-      {"No videos found", "on the SD Card", "copy some AVI files", "onto the card"},
-      "/",
-      videoValidExtensions
-    );
+    GameFilePickerScreen *filePicker = new GameFilePickerScreen(
+        m_tft, m_hdmiDisplay, m_audioOutput, m_sdFiles, true, "SD Card");
+    filePicker->setItems(entries);
+    m_navigationStack->push(filePicker);
   }
 
   void mountSDCard()
